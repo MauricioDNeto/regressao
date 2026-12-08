@@ -32,7 +32,7 @@ Os dados são obtidos diretamente via `sklearn.datasets.fetch_california_housing
 
 ### Pipeline de Preparação dos Dados
 
-1. **Análise Exploratória:** Cálculo da correlação linear de Pearson entre cada atributo e `MedHouseVal`. A renda mediana (`MedInc`) apresenta a maior correlação positiva com o preço dos imóveis, enquanto variáveis geográficas (`Latitude` e `Longitude`) exibem correlação linear fraca isoladamente, demandando modelagem não-linear para capturar padrões espaciais (como proximidade do litoral e grandes centros urbanos).
+1. **Análise Exploratória:** Cálculo da correlação linear de Pearson entre cada atributo e `MedHouseVal`. A renda mediana (`MedInc`) apresenta a maior correlação positiva com o preço dos imóveis (~`0,69`), enquanto variáveis geográficas (`Latitude` e `Longitude`) exibem correlação linear fraca isoladamente, demandando modelagem não-linear para capturar padrões espaciais (como proximidade do litoral e grandes centros urbanos).
 2. **Particionamento Treino/Teste:** Divisão por amostragem aleatória em **80% para treino** (`16.512` amostras) e **20% para teste** (`4.128` amostras), com semente fixa `random_state=42`.
 3. **Padronização (*Feature Scaling*):** Aplicação do `StandardScaler` ($\mu = 0$, $\sigma = 1$) ajustado **exclusivamente** sobre o conjunto de treino (`fit_transform`) e posteriormente aplicado ao conjunto de teste (`transform`). Esse procedimento evita vazamento de dados (*data leakage*) e garante estabilidade numérica durante o treinamento por gradiente descendente.
 
@@ -76,8 +76,8 @@ O notebook gera quatro conjuntos principais de visualizações para diagnóstico
    - *Underfitting* no **Modelo A**, cujas curvas estabilizam em patamar elevado;
    - Convergência rápida com maior oscilação no **Modelo E** (`lr=0.01`);
    - Maior distanciamento entre treino e validação no **Modelo C** (`[128, 64, 32]`).
-3. **Gráfico Comparativo de Desempenho entre Modelos:** Contrasta o salto de desempenho entre a Regressão Linear e as seis variações de MLP, evidenciando a redução expressiva tanto no MSE quanto no MAE.
-4. **Gráfico de Dispersão — Valores Reais vs. Valores Previstos:** Compara as estimativas do modelo com os valores observados no conjunto de teste em torno da reta identidade ($y = \hat{y}$). O gráfico evidencia boa aderência na faixa intermediária de preços e revela maior dispersão próximo ao teto de `5.0` (US$ 500.000), decorrente da censura superior presente no dataset original.
+3. **Gráfico Comparativo de Desempenho entre Modelos (RMSE no Teste):** Ordena todos os modelos pelo **RMSE no conjunto de teste**, evidenciando o salto de precisão das redes neurais (`0,518` a `0,568`) frente à Regressão Linear (`0,746`).
+4. **Gráfico de Dispersão — Valores Reais vs. Valores Previstos (`C - Profunda`):** Compara as estimativas do modelo selecionado pelo critério de validação (`MSE val = 0,276`) com os valores observados no conjunto de teste em torno da reta identidade ($y = \hat{y}$). O gráfico evidencia boa aderência na faixa intermediária de preços e revela maior dispersão próximo ao teto de `5.0` (US$ 500.000), decorrente da censura superior presente no dataset original.
 
 ---
 
@@ -98,20 +98,32 @@ A tabela abaixo consolida os resultados obtidos no conjunto de teste (`4.128` am
 ### Interpretação Prática das Métricas
 
 Como `MedHouseVal` é medido em unidades de **US$ 100.000**:
-- A **Regressão Linear** apresenta `MAE = 0,533`, o que corresponde a um erro médio absoluto de **US$ 53.300** por quarteirão e explica apenas **57,6%** da variância (`R² = 0,576`).
-- O **Modelo F (Base com `tanh`)** reduz o erro médio absoluto para **US$ 35.100** (`MAE = 0,351`) e o RMSE para **US$ 51.800** (`RMSE = 0,518`), elevando a variância explicada para **79,5%** (`R² = 0,795`) — uma redução de **34,1%** no MAE em relação ao *baseline* linear.
+- A **Regressão Linear** apresenta `MAE = 0,533` e `RMSE = 0,746`, o que corresponde a um erro médio absoluto de **US$ 53.300** por quarteirão e explica **57,6%** da variância (`R² = 0,576`).
+- O **Modelo C (Profunda 128-64-32)**, selecionado automaticamente pelo menor MSE de validação (`0,276`), reduziu o RMSE em **29,4%** em relação à Regressão Linear (`RMSE = 0,527`, `MAE = 0,356` ou **US$ 35.600**, `R² = 0,788`).
+- O **Modelo F (Base com `tanh`)** alcançou o melhor desempenho absoluto no conjunto de teste, reduzindo o erro médio absoluto para **US$ 35.100** (`MAE = 0,351`) e o RMSE para **US$ 51.800** (`RMSE = 0,518`), elevando a variância explicada para **79,5%** (`R² = 0,795`) — uma redução de **34,1%** no MAE e **30,6%** no RMSE em relação ao *baseline* linear.
 
 ---
 
 ## 6. Teste de Inferência em Bairro Inédito
 
-Para validar o comportamento operacional do pipeline fora da amostra de treinamento, foi realizado um teste de inferência pontual sobre uma amostra inédita extraída do conjunto de teste (**índice `20046`**), submetendo seus 8 atributos à mesma transformação do `StandardScaler` ajustado exclusivamente no treino:
+Para validar o comportamento operacional do pipeline fora da amostra de treinamento, foi realizado um teste de inferência pontual utilizando o modelo selecionado pelo critério de validação (**`C - Profunda (128-64-32)`**) sobre a primeira amostra do conjunto de teste (**índice `20046`**), submetendo seus 8 atributos à transformação do `StandardScaler` ajustado exclusivamente no treino:
 
-- **Valor Real Observado (`MedHouseVal`):** `0,477` (**US$ 47.700,00**)
-- **Valor Previsto pela Rede Neural (arquitetura base):** `0,39654` (**US$ 39.654,00**)
-- **Diferença Absoluta:** `0,08046` (**US$ 8.046,00**)
+| Atributo | Valor da Amostra (`20046`) |
+| :--- | :---: |
+| `MedInc` | `1,681200` |
+| `HouseAge` | `25,000000` |
+| `AveRooms` | `4,192201` |
+| `AveBedrms` | `1,022284` |
+| `Population` | `1.392,000000` |
+| `AveOccup` | `3,877437` |
+| `Latitude` | `36,060000` |
+| `Longitude` | `-119,010000` |
 
-O teste confirma que o fluxo de pré-processamento e inferência funciona corretamente de ponta a ponta sobre dados não vistos durante o ajuste dos pesos, produzindo uma estimativa coerente com a faixa de valor real do quarteirão.
+- **Valor Real Observado (`MedHouseVal`):** **US$ 47.700** (`0,477`)
+- **Valor Previsto pela Rede Neural (`C - Profunda`):** **US$ 50.417** (`0,50417`)
+- **Diferença Absoluta:** **US$ 2.717** (`5,7%` de desvio relativo)
+
+O teste confirma que o fluxo de pré-processamento e inferência funciona corretamente de ponta a ponta sobre dados não vistos durante o ajuste dos pesos, produzindo uma estimativa bastante próxima do valor real do quarteirão.
 
 ---
 
@@ -120,7 +132,7 @@ O teste confirma que o fluxo de pré-processamento e inferência funciona corret
 1. **Superioridade da Modelagem Não-Linear:** Todas as seis arquiteturas neurais superaram com ampla margem a Regressão Linear (`R²` saltando de `0,576` para a faixa entre `0,754` e `0,795`). Isso demonstra que o valor imobiliário no dataset depende fortemente de interações não-lineares entre coordenadas geográficas, densidade populacional e renda.
 2. **Capacidade Paramétrica vs. Overfitting (Modelos A, B e C):**
    - O **Modelo A (`[16]`)**, com apenas `161` parâmetros, sofreu restrição de capacidade (*underfitting*), registrando o pior desempenho entre as redes (`MSE val = 0,340` e `R² = 0,754`).
-   - O **Modelo C (`[128, 64, 32]`)**, com `11.521` parâmetros (4,28× mais parâmetros que o Modelo B), alcançou o menor erro de validação (`0,276`), mas apresentou a maior discrepância entre erro de treino (`0,206`) e validação (`0,276`), indicando início de sobreajuste (*overfitting*) sem superar o Modelo F no conjunto de teste.
+   - O **Modelo C (`[128, 64, 32]`)**, com `11.521` parâmetros (4,28× mais parâmetros que o Modelo B), alcançou o menor erro de validação (`0,276`), mas apresentou a maior folga entre erro de validação e treino (`0,276 - 0,206 = 0,070`), indicando início de sobreajuste (*overfitting*) sem superar o Modelo F no conjunto de teste.
 3. **Efeito da Função de Ativação (`tanh` vs. `ReLU` — Modelo F vs. Modelo B):** Mantendo exatamente a mesma topologia (`[64, 32]`, `2.689` parâmetros) e taxa de aprendizado (`0.001`), a substituição de `ReLU` por `tanh` no **Modelo F** produziu os melhores resultados no conjunto de teste (`MAE = 0,351`, `RMSE = 0,518`, `R² = 0,795`). Como os atributos de entrada foram centralizados em zero pelo `StandardScaler`, a natureza suave e simétrica da `tanh` (saída em $[-1, 1]$) favoreceu o mapeamento contínuo das variáveis tabulares, demandando mais épocas para convergir (época `97`), mas entregando maior capacidade de generalização.
 4. **Impacto da Regularização e da Taxa de Aprendizado (Modelos D e E):**
    - A inclusão de `Dropout(0.2)` no **Modelo D** aproximou os erros de treino (`0,301`) e validação (`0,291`), reduzindo o *overfitting*, porém causou leve subajuste (*underfitting*) em uma rede já compacta de 2 camadas.
@@ -131,8 +143,8 @@ O teste confirma que o fluxo de pré-processamento e inferência funciona corret
 
 ## 8. Conclusões
 
-- Redes neurais MLP são significativamente mais eficazes que a Regressão Linear para modelar o mercado imobiliário do *California Housing*, reduzindo o erro médio absoluto em mais de **US$ 18.000** por quarteirão.
-- O **Modelo F — Base com `tanh` (`[64, 32]`)** destacou-se como a melhor escolha técnica do experimento: atingiu o menor MAE (`0,351`), o menor RMSE (`0,518`) e o maior R² (`0,795`) no conjunto de teste utilizando apenas `2.689` parâmetros, evitando o custo computacional e o início de *overfitting* observados na rede profunda (**Modelo C**).
+- Redes neurais MLP são significativamente mais eficazes que a Regressão Linear para modelar o mercado imobiliário do *California Housing*, reduzindo o erro médio absoluto em cerca de **US$ 18.000** por quarteirão.
+- Enquanto o **Modelo C — Profunda (`[128, 64, 32]`)** obteve o menor MSE na validação (`0,276`, redução de `29,4%` no RMSE sobre o *baseline*), o **Modelo F — Base com `tanh` (`[64, 32]`)** destacou-se como a escolha mais equilibrada em generalização: atingiu o menor MAE (`0,351`), o menor RMSE (`0,518`) e o maior R² (`0,795`) no conjunto de teste utilizando apenas `2.689` parâmetros, evitando o custo computacional e a folga de *overfitting* (`0,070`) observados na rede profunda.
 - Como trabalhos futuros, recomenda-se a aplicação de validação cruzada *k-fold*, engenharia de atributos geográficos (como distância euclidiana/haversine para polos econômicos como São Francisco e Los Angeles) e comparação direta com métodos baseados em árvores de decisão (*Gradient Boosted Decision Trees*, como XGBoost e LightGBM).
 
 ---
